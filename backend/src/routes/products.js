@@ -37,7 +37,8 @@ router.post('/:id/fetch', validateProductId, asyncHandler(async (req, res) => {
 
 /**
  * Stored reviews — never calls the scraper.
- * Query: ?source=amazon|bestbuy|walmart|all &page=1 &per_page=10 &sort=newest|oldest|rating_desc|rating_asc
+ * Query: ?source=oliveyoung|yesstyle|amazon|all &page=1 &per_page=10 &sort=newest|oldest|rating_desc|rating_asc
+ *        &rating=1..5 (only that star level) &q=text (search in title/body)
  * Response: { data: [review...], meta: { count, total, page, per_page, total_pages, source, sort } }
  */
 router.get('/:id/reviews', validateReviewQuery, asyncHandler(async (req, res) => {
@@ -47,13 +48,16 @@ router.get('/:id/reviews', validateReviewQuery, asyncHandler(async (req, res) =>
     page: req.query.page || 1,
     perPage: req.query.per_page || 10,
     sort: req.query.sort || 'newest',
+    rating: req.query.rating || null,
+    search: req.query.q || null,
   });
   res.json(result);
 }));
 
 /**
  * Aggregated statistics computed from stored reviews.
- * Response: { data: { overall_avg, count, per_source, histogram, timeline, last_fetched_at } }
+ * Response: { data: { overall_avg, weighted_avg, count, verified_pct, coverage, agreement,
+ *   sentiment, keywords, per_source, histogram, timeline, last_fetched_at } }
  */
 router.get('/:id/aggregate', validateProductId, asyncHandler(async (req, res) => {
   const result = await aggregateReviews(req.params.id);
@@ -72,10 +76,11 @@ router.get('/', validatePagination, asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const perPage = Math.max(1, Math.min(100, Number(req.query.per_page) || 10));
   const categoryFilter = req.query.category_id ? Number(req.query.category_id) : null;
+  const search = req.query.q ? String(req.query.q) : null; // Team 5: name search
 
   // Use centralized query builders - no more duplicated SQL!
   // Teaching note: The query builder handles parameter binding and WHERE clause construction
-  const [countQuery, countParams] = queries.products.countTotal(categoryFilter);
+  const [countQuery, countParams] = queries.products.countTotal(categoryFilter, search);
   const [countRows] = await pool.query(countQuery, countParams);
   const total = countRows[0]?.total || 0;
 
@@ -83,7 +88,8 @@ router.get('/', validatePagination, asyncHandler(async (req, res) => {
   const [dataQuery, dataParams] = queries.products.selectPaginated({
     page,
     perPage,
-    categoryId: categoryFilter
+    categoryId: categoryFilter,
+    search,
   });
   const [rows] = await pool.query(dataQuery, dataParams);
 

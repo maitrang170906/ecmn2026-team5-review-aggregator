@@ -108,6 +108,8 @@ async function runTests() {
     const { data } = await res.json();
     await assert(data && 'overall_avg' in data && 'per_source' in data, 'Aggregate has overall_avg and per_source');
     await assert([1, 2, 3, 4, 5].every((k) => typeof data.histogram[k] === 'number'), 'Histogram has keys 1..5');
+    await assert('weighted_avg' in data && 'verified_pct' in data && 'agreement' in data, 'Aggregate has weighted_avg, verified_pct, agreement');
+    await assert(Array.isArray(data.keywords?.praise) && Array.isArray(data.keywords?.complaints), 'Aggregate has praise/complaint keywords');
     console.log('');
   } catch (err) {
     console.error(`❌ FAIL: Aggregate test error - ${err.message}`);
@@ -140,13 +142,24 @@ async function runTests() {
 
   // Test 8: filter by source + validation
   try {
-    const res = await fetch(`${BASE_URL}/api/products/1/reviews?source=amazon`);
+    const res = await fetch(`${BASE_URL}/api/products/1/reviews?source=oliveyoung&per_page=50`);
     const body = await res.json();
-    await assert(body.data.every((r) => r.source === 'Amazon'), 'source=amazon returns only Amazon reviews');
+    await assert(body.data.length > 0 && body.data.every((r) => r.source === 'Olive Young Global'), 'source=oliveyoung returns only Olive Young Global reviews');
     const bad = await fetch(`${BASE_URL}/api/products/1/reviews?source=ebay`);
     await assert(bad.status === 400, 'Unknown source returns 400');
     const missing = await fetch(`${BASE_URL}/api/products/99999/reviews`);
     await assert(missing.status === 404, 'Reviews of unknown product return 404');
+    const byStars = await (await fetch(`${BASE_URL}/api/products/1/reviews?rating=5&per_page=50`)).json();
+    await assert(byStars.data.length > 0 && byStars.data.every((r) => r.rating === 5), 'rating=5 returns only 5-star reviews');
+    // Search with a word taken from a stored review (works whatever the dataset)
+    const sample = (await (await fetch(`${BASE_URL}/api/products/1/reviews?per_page=1`)).json()).data[0];
+    const word = (sample.body.match(/[A-Za-z]{5,}/) || ['a'])[0].toLowerCase();
+    const searched = await (await fetch(`${BASE_URL}/api/products/1/reviews?q=${word}&per_page=50`)).json();
+    await assert(searched.data.length > 0 && searched.data.every((r) => `${r.title} ${r.body}`.toLowerCase().includes(word)), `q=${word} only returns matching reviews`);
+    const summary = await (await fetch(`${BASE_URL}/api/reviews/summary`)).json();
+    const p1 = summary.data.find((x) => x.product_id === 1);
+    const stored = await (await fetch(`${BASE_URL}/api/products/1/reviews?per_page=1`)).json();
+    await assert(p1 && p1.count === stored.meta.total && summary.meta.total_reviews >= p1.count, 'GET /api/reviews/summary count matches stored reviews of product 1');
     console.log('');
   } catch (err) {
     console.error(`❌ FAIL: Filter test error - ${err.message}`);

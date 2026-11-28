@@ -13,6 +13,8 @@ RUN apt-get update \
 
 # Copy application code (from scraper-service/src in build context)
 COPY scraper-service/src/ ./src/
+# Team 5 (Glowlist): research dataset replayed by the service
+COPY scraper-service/data/ ./data/
 
 # Expose port
 EXPOSE 5000

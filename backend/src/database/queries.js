@@ -70,22 +70,30 @@ export const queries = {
      * @param {number|null} options.categoryId - Optional category filter
      * @returns {[string, Array]} Query and parameters array
      */
-    selectPaginated({ page, perPage, categoryId }) {
-      const where = categoryId ? 'WHERE p.category_id = ?' : '';
+    selectPaginated({ page, perPage, categoryId, search = null }) {
+      // Team 5: optional name search (?q=) combined with the category filter
+      const [where, params] = this.buildWhere(categoryId, search);
       const offset = (page - 1) * perPage;
-      
-      // Build parameters array dynamically based on whether we have a category filter
-      const params = categoryId 
-        ? [categoryId, perPage, offset] 
-        : [perPage, offset];
-      
+
       return [
         `${this.selectWithCategory} 
          ${where} 
          ORDER BY p.created_at DESC 
          LIMIT ? OFFSET ?`,
-        params
+        [...params, perPage, offset]
       ];
+    },
+
+    /**
+     * Team 5: WHERE clause for the optional category filter and name search.
+     * The search term is passed as a parameter (never concatenated in SQL).
+     */
+    buildWhere(categoryId, search) {
+      const conditions = [];
+      const params = [];
+      if (categoryId) { conditions.push('p.category_id = ?'); params.push(categoryId); }
+      if (search) { conditions.push('p.name LIKE ?'); params.push(`%${search}%`); }
+      return [conditions.length ? `WHERE ${conditions.join(' AND ')}` : '', params];
     },
 
     /**
@@ -95,10 +103,8 @@ export const queries = {
      * @param {number|null} categoryId - Optional category filter
      * @returns {[string, Array]} Query and parameters array
      */
-    countTotal(categoryId) {
-      const where = categoryId ? 'WHERE p.category_id = ?' : '';
-      const params = categoryId ? [categoryId] : [];
-      
+    countTotal(categoryId, search = null) {
+      const [where, params] = this.buildWhere(categoryId, search);
       return [
         `SELECT COUNT(*) as total FROM products p ${where}`,
         params

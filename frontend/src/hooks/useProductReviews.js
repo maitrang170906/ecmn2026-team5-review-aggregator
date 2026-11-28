@@ -28,7 +28,9 @@ async function readJson(res) {
   return body
 }
 
-export function useProductReviews(backend, productId, { source = 'all', page = 1, perPage = 5, sort = 'newest' } = {}) {
+export function useProductReviews(backend, productId, {
+  source = 'all', page = 1, perPage = 5, sort = 'newest', rating = null, q = '',
+} = {}) {
   const [aggregate, setAggregate] = useState(null)
   const [aggregateLoading, setAggregateLoading] = useState(true)
   const [reviews, setReviews] = useState([])
@@ -59,6 +61,8 @@ export function useProductReviews(backend, productId, { source = 'all', page = 1
     const controller = new globalThis.AbortController()
     const params = new globalThis.URLSearchParams({ page: String(page), per_page: String(perPage), sort })
     if (source && source !== 'all') params.set('source', source)
+    if (rating) params.set('rating', String(rating)) // Team 5: star filter (click on histogram)
+    if (q) params.set('q', q)                         // Team 5: text search in reviews
     setReviewsLoading(true)
     fetch(`${backend}/api/products/${productId}/reviews?${params}`, { signal: controller.signal })
       .then(readJson)
@@ -66,9 +70,9 @@ export function useProductReviews(backend, productId, { source = 'all', page = 1
       .catch((err) => { if (err.name !== 'AbortError') setError(err.message) })
       .finally(() => { if (!controller.signal.aborted) setReviewsLoading(false) })
     return () => controller.abort()
-  }, [backend, productId, source, page, perPage, sort, version])
+  }, [backend, productId, source, page, perPage, sort, rating, q, version])
 
-  // 3) On-demand fetch from the scraper (Amazon / BestBuy / Walmart)
+  // 3) On-demand fetch from the scraper (Olive Young Global / YesStyle / Amazon)
   const fetchReviews = useCallback(async () => {
     setFetching(true)
     setFetchResult(null)

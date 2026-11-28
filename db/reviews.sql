@@ -23,3 +23,17 @@ CREATE TABLE IF NOT EXISTS reviews (
   INDEX idx_reviews_product_created (product_id, created_at),
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 );
+
+-- Team 5 (Glowlist): retailer listing info (rating / review count shown on each site)
+CREATE TABLE IF NOT EXISTS product_listings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  source VARCHAR(32) NOT NULL,
+  url VARCHAR(1024),
+  site_rating DECIMAL(3,2) CHECK (site_rating IS NULL OR site_rating BETWEEN 0 AND 5),
+  site_review_count INT CHECK (site_review_count IS NULL OR site_review_count >= 0),
+  available BOOLEAN NOT NULL DEFAULT TRUE,
+  fetched_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_listing (product_id, source),
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);

@@ -6,7 +6,10 @@
 
 const express = require('express');
 const cors = require('cors');
-const reviewData = require('./mockReviews');
+// Team 5 (Glowlist): real reviews collected by the team, replayed with the
+// course scraper's API (see dataset.js). mockReviews.js is the course's
+// original data, kept for reference but not served.
+const { reviewData, listings, productNames, collectedOn, sources } = require('./dataset');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -83,6 +86,8 @@ app.get('/api/scrape/reviews/:productId', async (req, res) => {
     source: source || 'all',
     count: reviews.length,
     fetched_at: new Date().toISOString(),
+    collected_on: collectedOn,           // Team 5: date the team collected the data
+    listings: listings[productId] || [], // Team 5: rating/count shown on each retailer's page
     data: reviews
   });
 });
@@ -93,26 +98,7 @@ app.get('/api/scrape/reviews/:productId', async (req, res) => {
  */
 app.get('/api/scrape/sources', (req, res) => {
   res.json({
-    sources: [
-      {
-        name: 'Amazon',
-        id: 'amazon',
-        description: 'Amazon product reviews',
-        active: true
-      },
-      {
-        name: 'BestBuy',
-        id: 'bestbuy',
-        description: 'Best Buy customer reviews',
-        active: true
-      },
-      {
-        name: 'Walmart',
-        id: 'walmart',
-        description: 'Walmart product ratings',
-        active: true
-      }
-    ]
+    sources: sources.map((src) => ({ name: src.name, id: src.id, active: true })),
   });
 });
 
@@ -145,7 +131,7 @@ function getProductName(id) {
     '4': 'Portable SSD 1TB',
     '5': 'Webcam HD 1080p'
   };
-  return names[id] || `Product ${id}`;
+  return productNames[id] || names[id] || `Product ${id}`;
 }
 
 // 404 handler

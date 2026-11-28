@@ -5,7 +5,10 @@ import { SOURCES, sourceStyle } from './sources'
 // List of stored reviews with source filter, sorting and pagination.
 // The filter/sort/page state lives in the parent (ReviewSection) because the
 // custom hook needs it to build the request URL.
-export default function ReviewList({ reviews, meta, loading, source, onSourceChange, sort, onSortChange, page, onPageChange }) {
+export default function ReviewList({
+  reviews, meta, loading, source, onSourceChange, sort, onSortChange, page, onPageChange,
+  search = '', onSearchChange, rating = null, onClearRating,
+}) {
   const tabs = [{ id: 'all', name: 'All' }, ...SOURCES]
   const totalPages = meta?.total_pages ?? 1
 
@@ -46,10 +49,28 @@ export default function ReviewList({ reviews, meta, loading, source, onSourceCha
         </div>
       </div>
 
+      {/* Team 5: text search + active star filter */}
+      <div className="flex flex-wrap items-center gap-2 mb-2">
+        <label htmlFor="review-search" className="sr-only">Search in reviews</label>
+        <input
+          id="review-search"
+          type="search"
+          value={search}
+          onChange={(e) => onSearchChange?.(e.target.value)}
+          placeholder="Search in reviews (e.g. breakouts, sticky, scent)…"
+          className="flex-1 min-w-48 border rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+        />
+        {rating && (
+          <button type="button" onClick={onClearRating} className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-sm hover:bg-amber-200">
+            Only {rating}★ ✕
+          </button>
+        )}
+      </div>
+
       {loading && reviews.length === 0 ? (
         <p className="py-6 text-center text-gray-500">Loading reviews…</p>
       ) : reviews.length === 0 ? (
-        <p className="py-6 text-center text-gray-500">No reviews to show{source !== 'all' ? ' for this source' : ''}.</p>
+        <p className="py-6 text-center text-gray-500">No reviews match these filters.</p>
       ) : (
         <ul className={`divide-y ${loading ? 'opacity-50' : ''}`} aria-busy={loading}>
           {reviews.map((r) => (
@@ -69,6 +90,13 @@ export default function ReviewList({ reviews, meta, loading, source, onSourceCha
             </li>
           ))}
         </ul>
+      )}
+
+      {reviews.some((r) => r.author === 'Simulated reviewer') && (
+        <p className="mt-3 text-xs text-fuchsia-800 bg-fuchsia-50 border border-fuchsia-100 rounded px-3 py-2">
+          Reviews by “Simulated reviewer” are generated for this course project: their star ratings follow the real ratings
+          shown on each retailer&apos;s page, but the text is not written by real customers.
+        </p>
       )}
 
       {totalPages > 1 && (
@@ -115,4 +143,8 @@ ReviewList.propTypes = {
   onSortChange: PropTypes.func.isRequired,
   page: PropTypes.number.isRequired,
   onPageChange: PropTypes.func.isRequired,
+  search: PropTypes.string,
+  onSearchChange: PropTypes.func,
+  rating: PropTypes.number,
+  onClearRating: PropTypes.func,
 }

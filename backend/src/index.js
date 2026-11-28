@@ -4,6 +4,7 @@ import cors from "cors";
 import morgan from "morgan";
 import productsRouter from "./routes/products.js";
 import categoriesRouter from "./routes/categories.js";
+import reviewsRouter from "./routes/reviews.js"; // Team 5
 import db from "./db.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { setupStaticServing } from "./middleware/staticServing.js";
@@ -82,6 +83,7 @@ app.get("/health", async (req, res) => {
 // receive parsed bodies and the correct CORS headers.
 app.use("/api/products", productsRouter);
 app.use("/api/categories", categoriesRouter);
+app.use("/api/reviews", reviewsRouter); // Team 5: cross-product review summary
 
 // EXTENSION_POINT: ADD MORE ROUTES HERE (e.g. users, auth, orders, ...) AS THE APP GROWS
 

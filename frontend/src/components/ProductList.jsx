@@ -1,51 +1,52 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import PropTypes from 'prop-types'
+import { useReviewSummary } from '../hooks/useReviewSummary'
+import { useCompare } from '../compare/CompareContext'
+import StarRating from './reviews/StarRating'
+import ProductImage from './ProductImage'
 
 // ---------------------------------------------------------------------------
-// ProductList.jsx — Product catalog with pagination and filtering (student notes)
+// ProductList.jsx — Catalogue page (starter component, extended by Team 5)
 // ---------------------------------------------------------------------------
-// Purpose:
-// - Display products in a grid with pagination (9 items per page)
-// - Filter products by category using a dropdown
-// - Allow deletion with confirmation dialog
-// - Show loading/error states when backend is unavailable
-//
-// Teaching points:
-// - This component demonstrates controlled pagination: the backend API
-//   returns `meta` (total, page, per_page, total_pages) alongside `data`.
-// - URLSearchParams builds query strings (?page=2&per_page=9&category_id=3).
-// - Two separate useEffect hooks manage dependencies: one for category filter
-//   changes (resets to page 1), one for page changes (keeps current filter).
-// - The delete operation uses HTTP DELETE method and refreshes the current
-//   page after success. Students can extend this to show undo or optimistic UI.
-// - PropTypes provide runtime validation for props (useful for teaching).
+// Starter features: grid with pagination (9 per page), category filter, delete.
+// Team 5 additions:
+// - Hero with live statistics from GET /api/reviews/summary
+// - Name search (?q=) sent to the backend, debounced while typing
+// - Each card shows the review rating (or "No reviews yet") and a
+//   "+ Compare" toggle that feeds the compare tray / compare page
+// - The filters stay mounted while loading (no early return), so the search
+//   box keeps the keyboard focus while results refresh.
 // ---------------------------------------------------------------------------
 
 export default function ProductList({ categories = [], backend, backendAvailable = null }) {
-  // State: pagination and filtering
-  // Teaching note: perPage is in state even though it's constant (could be a const instead).
-  // This pattern allows future expansion (e.g., user-selectable page sizes).
   const [page, setPage] = useState(1)
   const [perPage] = useState(9)
   const [products, setProducts] = useState([])
   const [meta, setMeta] = useState({ total: 0, page: 1, per_page: perPage, total_pages: 1 })
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Fetch products with pagination and optional category filter
-  // Teaching note: This async function constructs a query string using URLSearchParams.
-  // The API endpoint /api/products?page=2&per_page=9&category_id=3 returns:
-  //   { data: [...], meta: { total, page, per_page, total_pages } }
-  // We update both products and meta so the pagination controls work correctly.
-  // Team 5 fix: page and filter are passed as arguments, so fetchPage no longer
-  // depends on them. Before, fetchPage changed on every page change, which re-ran
-  // "Effect 1" and reset the list to page 1: the Next button looked broken.
-  const fetchPage = useCallback(async (p, c) => {
+  const summary = useReviewSummary(backend)
+  const { ids: compareIds, toggle: toggleCompare, isFull } = useCompare()
+
+  // Debounce: wait 300 ms after the last keystroke before querying the API
+  useEffect(() => {
+    const t = globalThis.setTimeout(() => { setDebouncedSearch(search.trim()); setPage(1) }, 300)
+    return () => globalThis.clearTimeout(t)
+  }, [search])
+
+  // Team 5 fix: page, filter and search are passed as arguments, so fetchPage
+  // does not depend on them (before, a page change re-ran the "reset to page 1"
+  // effect and the Next button looked broken).
+  const fetchPage = useCallback(async (p, c, q) => {
     setLoading(true)
     try {
       const params = new globalThis.URLSearchParams({ page: String(p), per_page: String(perPage) })
       if (c) params.set('category_id', c)
+      if (q) params.set('q', q)
       const res = await fetch(`${backend}/api/products?${params.toString()}`)
       const body = await res.json()
       setProducts(body.data || [])
@@ -57,180 +58,187 @@ export default function ProductList({ categories = [], backend, backendAvailable
     }
   }, [backend, perPage])
 
-  // Team 5 fix: one effect for both page and filter changes. Changing the
-  // category resets the page to 1 in the onChange handler (see the <select>),
-  // so there is no second effect fighting over the page number.
-  useEffect(() => { fetchPage(page, categoryFilter) }, [page, categoryFilter, fetchPage])
+  // One effect for page, category and search changes
+  useEffect(() => { fetchPage(page, categoryFilter, debouncedSearch) }, [page, categoryFilter, debouncedSearch, fetchPage])
 
-  // Delete product with confirmation dialog
-  // Teaching note: This uses the browser's built-in confirm() dialog. After
-  // successful deletion (HTTP 204 No Content), we refetch the current page.
-  // Extension ideas: optimistic UI update, undo functionality, toast notifications.
   const handleDelete = async (id) => {
     if (!globalThis.confirm('Delete this product?')) return
     try {
       const res = await fetch(`${backend}/api/products/${id}`, { method: 'DELETE' })
-      if (res.status === 204) {
-        // HTTP 204 = No Content (success for DELETE). Refresh the current page.
-        fetchPage(page, categoryFilter)
-      } else {
-        globalThis.alert('Delete failed')
-      }
+      if (res.status === 204) fetchPage(page, categoryFilter, debouncedSearch)
+      else globalThis.alert('Delete failed')
     } catch (err) {
       console.error(err)
       globalThis.alert('Delete failed')
     }
   }
 
-  // Early returns for loading, error, and empty states
-  // Teaching note: These guard clauses simplify the main render logic below.
-  // React best practice: handle edge cases early, then render the "happy path".
-  if (loading) return <div className="py-8 text-center text-gray-500">Loading products…</div>
-  if (backendAvailable === false) return (
-    <div className="py-8 text-center text-red-700 bg-red-50 rounded p-4">The backend is currently unavailable. Products cannot be loaded. Please try again later.</div>
-  )
-  if (!products || products.length === 0) return <div className="py-8 text-center text-gray-500">No products yet.</div>
+  const stats = summary.meta
 
   return (
-    <div>
-      {/* Top bar: category filter dropdown and "Add product" button */}
-      {/* ACCESSIBILITY: Improved labeling and screen reader support */}
-      <div className="flex items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <label htmlFor="category-filter" className="text-sm text-gray-600">Filter by category:</label>
-          {/* Controlled select: value={categoryFilter} and onChange updates state */}
-          <select 
-            id="category-filter" 
-            value={categoryFilter} 
-            onChange={e => { setCategoryFilter(e.target.value); setPage(1) }} 
-            className="border px-3 py-2 rounded"
-            aria-describedby="filter-help"
-          >
-            <option value="">All categories</option>
-            {categories.map(c => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <div id="filter-help" className="sr-only">
-            Filter products by category. Selecting a category will show only products from that category.
+    <div className="space-y-6">
+      {/* Hero */}
+      <section className="rounded-3xl bg-gradient-to-br from-rose-100 via-pink-50 to-amber-50 border border-rose-100 p-6 sm:p-10">
+        <p className="text-rose-600 text-xs font-semibold uppercase tracking-widest">K-beauty · multi-retailer review aggregator</p>
+        <h2 className="mt-2 text-4xl sm:text-5xl font-serif leading-tight max-w-2xl text-slate-900">Your glow, <em className="text-rose-600">fact-checked.</em></h2>
+        <p className="mt-3 text-slate-600 max-w-2xl">
+          Best-selling K-beauty products from Olive Young Global, YesStyle and Amazon — reviews fetched when you ask, stored, and turned into clear statistics so you can compare skincare and makeup before you buy.
+        </p>
+        <dl className="mt-6 grid grid-cols-3 gap-3 max-w-xl">
+          <Stat label="Products with reviews" value={stats ? stats.products_with_reviews : '…'} />
+          <Stat label="Reviews collected" value={stats ? stats.total_reviews : '…'} />
+          <Stat label="Retailers" value={stats ? stats.sources : 3} />
+        </dl>
+        <p className="mt-4 text-[11px] text-slate-500">Course project (ECMN2026, Team 5): products, prices, links and retailer ratings were collected by our team in November 2026. Individual reviews are simulated, calibrated on those real ratings.</p>
+      </section>
+
+      {/* Filters */}
+      <section className="flex flex-wrap items-end justify-between gap-4" aria-label="Search and filters">
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label htmlFor="product-search" className="block text-xs font-medium text-gray-600 mb-1">Search products</label>
+            <input
+              id="product-search"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="e.g. sunscreen, toner, tint…"
+              className="border rounded-md px-3 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+          </div>
+          <div>
+            <label htmlFor="category-filter" className="block text-xs font-medium text-gray-600 mb-1">Category</label>
+            <select
+              id="category-filter"
+              value={categoryFilter}
+              onChange={e => { setCategoryFilter(e.target.value); setPage(1) }}
+              className="border px-3 py-2 rounded-md"
+            >
+              <option value="">All categories</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
           </div>
         </div>
+        <Link
+          to="/add"
+          className="px-4 py-2 bg-emerald-600 text-white rounded-md shadow hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-opacity-50"
+          aria-label="Add a new product to the catalog"
+        >
+          Add product
+        </Link>
+      </section>
 
-        <div>
-          <Link 
-            to="/add" 
-            className="px-4 py-2 bg-emerald-600 text-white rounded-md shadow hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-opacity-50"
-            aria-label="Add a new product to the catalog"
-          >
-            Add product
-          </Link>
-        </div>
-      </div>
-
-      {/* Product grid: responsive (1 col mobile, 2 tablet, 3 desktop) */}
-      {/* Teaching note: Tailwind's responsive prefixes (sm:, lg:) apply styles
-          at different breakpoints. This is mobile-first design.
-          ACCESSIBILITY: Proper alt text, button labels, and focus management */}
-      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 list-none" aria-label="Product catalog">
-        {products.map(p => (
-          <li key={p.id} className="bg-white rounded-lg shadow hover:shadow-lg overflow-hidden transition-shadow">
-            {/* Entire card is clickable (Link wraps image and text) */}
-            <Link 
-              to={`/product/${p.id}`} 
-              className="block hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset"
-              aria-label={`View details for ${p.name} - $${Number(p.price).toFixed(2)}`}
-            >
-              {/* Product image with fallback placeholder */}
-              <div className="h-48 w-full overflow-hidden">
-                <img 
-                  src={p.image_url || 'https://placehold.co/600x400?text=No+Image'} 
-                  alt={p.image_url ? `${p.name} product image` : 'No image available'} 
-                  className="w-full h-full object-cover" 
-                />
-              </div>
-              <div className="p-4">
-                <div className="text-lg font-semibold text-gray-900">{p.name}</div>
-                <div className="text-sm text-gray-500 mt-1">{p.category_name || 'Uncategorized'}</div>
-                <div className="mt-3 flex items-center justify-between">
-                  {/* Price formatted with 2 decimal places */}
-                  <div className="text-xl font-bold text-emerald-600" aria-label={`Price: ${Number(p.price).toFixed(2)} dollars`}>
-                    ${Number(p.price).toFixed(2)}
+      {backendAvailable === false ? (
+        <div className="py-8 text-center text-red-700 bg-red-50 rounded p-4">The backend is currently unavailable. Products cannot be loaded. Please try again later.</div>
+      ) : !loading && products.length === 0 ? (
+        <div className="py-8 text-center text-gray-500">{debouncedSearch ? `No product matches “${debouncedSearch}”.` : 'No products yet.'}</div>
+      ) : (
+        <ul className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 list-none ${loading ? 'opacity-60' : ''}`} aria-label="Product catalog" aria-busy={loading}>
+          {products.map(p => {
+            const rev = summary.byId.get(p.id)
+            const inCompare = compareIds.includes(p.id)
+            return (
+              <li key={p.id} className="bg-white rounded-xl border shadow-sm hover:shadow-lg overflow-hidden transition-shadow flex flex-col">
+                <Link
+                  to={`/product/${p.id}`}
+                  className="block hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-inset flex-1"
+                  aria-label={`View details for ${p.name} - $${Number(p.price).toFixed(2)}`}
+                >
+                  <div className="h-44 w-full overflow-hidden bg-gray-100">
+                    <ProductImage name={p.name} categoryName={p.category_name} imageUrl={p.image_url} className="w-full h-full" />
                   </div>
+                  <div className="p-4">
+                    <div className="text-xs uppercase tracking-wide text-gray-500">{p.category_name || 'Uncategorized'}</div>
+                    <div className="text-lg font-semibold text-gray-900">{p.name}</div>
+                    {/* Team 5: rating badge from stored reviews */}
+                    {rev ? (
+                      <div className="mt-1 flex items-center gap-2 text-sm">
+                        <StarRating value={rev.avg} size="text-sm" />
+                        <span className="font-semibold text-gray-800">{rev.avg.toFixed(1)}</span>
+                        <span className="text-gray-500">· {rev.count} reviews · {rev.sources}/3 retailers</span>
+                      </div>
+                    ) : (
+                      <div className="mt-1 text-sm text-gray-400">No reviews fetched yet</div>
+                    )}
+                    <div className="mt-2 text-xl font-bold text-emerald-700" aria-label={`Price: ${Number(p.price).toFixed(2)} dollars`}>
+                      ${Number(p.price).toFixed(2)}
+                    </div>
+                  </div>
+                </Link>
+                <div className="px-4 pb-4 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleCompare(p.id)}
+                    disabled={!inCompare && (isFull || !rev)}
+                    aria-pressed={inCompare}
+                    title={!rev ? 'Fetch reviews first to compare this product' : undefined}
+                    className={`px-3 py-1 rounded-md text-sm border focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-40 disabled:cursor-not-allowed ${
+                      inCompare ? 'bg-amber-400 border-amber-400 text-slate-900 font-semibold' : 'bg-white hover:bg-gray-50 text-gray-700'
+                    }`}
+                  >
+                    {inCompare ? '✓ Comparing' : '+ Compare'}
+                  </button>
                   <div className="flex items-center gap-2">
-                    {/* Edit and Delete buttons. Teaching note: onClick on the button
-                        prevents the Link's navigation (event propagation stops).
-                        ACCESSIBILITY: Proper button labels and focus management */}
-                    <Link 
-                      to={`/product/${p.id}/edit`} 
-                      className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    <Link
+                      to={`/product/${p.id}/edit`}
+                      className="px-3 py-1 text-sm text-blue-700 rounded hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
                       aria-label={`Edit ${p.name}`}
-                      onClick={(e) => e.stopPropagation()}
                     >
                       Edit
                     </Link>
-                    <button 
-                      className="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500" 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDelete(p.id);
-                      }}
+                    <button
+                      className="px-3 py-1 text-sm text-red-600 rounded hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500"
+                      onClick={() => handleDelete(p.id)}
                       aria-label={`Delete ${p.name}`}
                     >
                       Delete
                     </button>
                   </div>
                 </div>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
-      {/* Pagination controls */}
-      {/* Teaching note: Prev/Next buttons are disabled at the first/last page
-          using disabled={...}. The disabled:opacity-50 Tailwind class dims them.
-          ACCESSIBILITY: Proper labels, ARIA attributes, and keyboard support */}
-      <nav className="flex items-center justify-center gap-4 mt-8" aria-label="Product pagination">
-        <button 
-          className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500" 
-          onClick={() => setPage(p => Math.max(1, p - 1))} 
+      <nav className="flex items-center justify-center gap-4" aria-label="Product pagination">
+        <button
+          className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          onClick={() => setPage(p => Math.max(1, p - 1))}
           disabled={meta.page === 1}
           aria-label="Go to previous page"
-          onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && meta.page > 1) {
-              e.preventDefault();
-              setPage(p => Math.max(1, p - 1));
-            }
-          }}
         >
           Previous
         </button>
         <div className="text-sm text-gray-600" aria-live="polite" aria-atomic="true">
           Page {meta.page} of {meta.total_pages} — {meta.total} total items
         </div>
-        <button 
-          className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500" 
-          onClick={() => setPage(p => Math.min(meta.total_pages, p + 1))} 
+        <button
+          className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          onClick={() => setPage(p => Math.min(meta.total_pages, p + 1))}
           disabled={meta.page === meta.total_pages}
           aria-label="Go to next page"
-          onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && meta.page < meta.total_pages) {
-              e.preventDefault();
-              setPage(p => Math.min(meta.total_pages, p + 1));
-            }
-          }}
         >
           Next
         </button>
       </nav>
-      {/* EXTENSION_POINT: pagination.infinite | Add infinite scroll | intermediate — Replace pagination with IntersectionObserver */}
     </div>
   )
 }
 
-// PropTypes: runtime validation for component props (useful for teaching and debugging)
-// Teaching note: PropTypes are not required in production but help students understand
-// the expected data shape. In TypeScript, you'd use interfaces or types instead.
+function Stat({ label, value }) {
+  return (
+    <div className="rounded-2xl bg-white/80 border border-rose-100 px-3 py-2 shadow-sm">
+      <dt className="text-[11px] uppercase tracking-wide text-rose-500">{label}</dt>
+      <dd className="text-2xl font-bold text-slate-900">{value}</dd>
+    </div>
+  )
+}
+
+Stat.propTypes = { label: PropTypes.string.isRequired, value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]) }
+
 ProductList.propTypes = {
   categories: PropTypes.arrayOf(PropTypes.shape({
     id: PropTypes.number.isRequired,

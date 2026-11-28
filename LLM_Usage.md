@@ -1,39 +1,38 @@
-# LLM Usage — Team 5
+# LLM Usage — Team 5 (Glowlist)
 
 **Tool:** Claude (Anthropic, Claude app with code execution), used as a pair-programmer on top of the course starter `ebpro/fullstack-minimal-app`.
-**Used for:** reading the course pages, planning the architecture, writing the backend services/routes, the React hook and components, the smoke tests and a first draft of the README and of this file. The team then ran the app on our own laptops, read the code and edited the documentation.
+**Used for:** reading the course pages, planning, writing backend services/routes, React hooks and components, the research workbook template, the dataset build script, tests and a first draft of the README and of this file. **The team** did the product research on the three retailers (real prices, links, images, ratings), ran the app on our laptops, reported bugs back and edited the documentation.
 
 ## 1. Prompts
 
 | Step | Prompt (summary) | Result |
 |---|---|---|
-| Context | Gave the project page URL + the teacher's submission requirements, then *"Help us complete the project step by step"*; answered that we had no code and no scraper yet | Claude read the course pages, found that the scraper is in the starter repo (`scraper-service/`, port 5000) and proposed extending the starter instead of starting from scratch |
-| Constraints | Course conventions taken from the practice pages: ES modules, `mysql2/promise` pool in `db.js`, parameterized `?` queries, `{ data, meta }` responses, 8-field review object, histogram keys 1–5 even when empty | Code follows the same style as the starter (asyncHandler, AppError, express-validator, PropTypes, Tailwind) |
-| Backend | 3 endpoints, on-demand fetch, no duplicates, rate limits | `reviewService.js` (upsert in a transaction, SQL aggregates), `scraperClient.js` (timeout, 503/504/404 mapping), 5 s cooldown |
-| Frontend | `useProductReviews(productId)` hook + ProductPage, SourceBreakdown, ReviewList, ReviewStats | Hook with AbortController and auto-reload after fetch; CSS bar charts (no chart library) |
+| Context | Project page URL + submission requirements, then *"Help us complete the project step by step"* | Claude found the scraper in the starter repo and proposed extending the starter |
+| Constraints | Course conventions: ES modules, `mysql2` pool, `?` placeholders, `{ data, meta }` responses, 8-field review object | Code in the starter's style (asyncHandler, AppError, express-validator, PropTypes, Tailwind) |
+| Core | 3 endpoints, on-demand fetch, no duplicates, rate limits, 4 components + hook | Upsert in a transaction, SQL aggregates, timeout/503/504 mapping, 5 s cooldown |
+| Upgrade | *"Make it look less simple"*, then *"focus on a cosmetics niche, use real products"* | Compare page, weighted rating, retailer agreement, praise/complaint phrases, Glowlist design |
+| Data | *"We fill product links and images; can you simulate the reviews?"* | Research workbook + build script; reviews calibrated on the real retailer ratings and clearly labelled |
 
-**Lesson:** giving the exact conventions (response shapes, file names, module system) produced code that fits the starter; a vague prompt would have produced a different structure.
+**Lesson:** precise constraints (formats, "deterministic ids", "label simulated data") gave code that fits; vague prompts gave a different structure.
 
 ## 2. Verification
 
-Generated code was never accepted without running it. Claude ran these checks in its own sandbox while building, and we repeated the main ones on our laptops:
-- **Real database:** ran `db/init.sql` on MariaDB (same engine as XAMPP) and the real scraper service.
-- **Hand-checked numbers:** product 1 → Amazon (5+4+5+3+5)/5 = 4.40, BestBuy 13/3 = 4.33, Walmart 12/3 = 4.00, overall 47/11 = 4.27, histogram 3★=2, 4★=4, 5★=5 → matches `/aggregate`.
-- **No duplicates:** fetched twice → second call `inserted: 0, updated: 11`; `SELECT COUNT(*)` in SQL still 11.
-- **Error cases:** stopped the scraper (→ 503), unknown product (→ 404), product without scraper data (→ 404), `source=ebay` (→ 400), double click (→ 429).
-- **Automated:** extended `backend/test/smoke.js` (all tests pass) and ran ESLint on backend and frontend.
-- **UI:** took browser screenshots of every state (empty, fetched, filtered, error) and fixed what looked wrong.
+Generated code was never accepted without running it (Claude in its sandbox, then us on our laptops with Docker, then GitHub Actions):
+- **Data vs research:** for every product and retailer, the average of the simulated sample equals the real rating we recorded (e.g. Anua: Olive Young Global 4.9, YesStyle 4.6, Amazon 4.5); the "On the retailers' pages" numbers match the workbook.
+- **No duplicates:** fetch twice → `inserted: 0`; `SELECT COUNT(*)` unchanged.
+- **Error cases:** scraper stopped (503), unknown product or product without data (404), `source=walmart` / `rating=9` (400), double click (429).
+- **Automated:** `backend/test/smoke.js` covers every endpoint (green ✓ on GitHub at each push); ESLint on backend and frontend; build script reports invalid rows (tested with a deliberately wrong rating).
+- **UI:** screenshots of every page; clicked phrases checked against the list (e.g. "noticeable scent ×4" → 4 reviews).
 
 ## 3. Challenges (where the AI output was wrong or incomplete)
 
-- **ESLint failed** on `fetch` / `AbortSignal` "not defined" in the backend → used `globalThis.fetch`, as the starter already does for `setTimeout`.
-- **Layout bugs only visible on screen:** the per-source bars collapsed to a few pixels (table cell without width) and the fetch message was squeezed next to the button → fixed after looking at screenshots.
-- **Pagination bug in the starter, found by us while testing on a Mac:** the product list "Next" button stayed on page 1. Cause: `fetchPage` depended on `page`, so changing page re-ran the "reset to page 1" effect. Fixed by passing page/filter as arguments and using a single effect (checked: the original code stays on page 1, the fix goes 1 → 2 → 3 → 2).
-- **Empty password bug (inherited from the starter):** `DB_PASSWORD || 'apppassword'` ignores an empty password, so XAMPP's `root` user could not connect → changed to `??`.
-- **Cooldown too strict:** first version blocked a retry for 5 s even when the scraper was down → cooldown is now cleared when the call fails.
-- **Time zone:** review dates are UTC; with MySQL in local time (Vietnam, UTC+7) dates could shift → pool forced to UTC.
-- **Docs vs code:** a course page says the scraper regenerates reviews on each call, but its source code returns fixed data; it also only knows product IDs 1–3 → we read the code and documented the limitation in the README.
+- **Honesty of the data:** we first asked for simulated reviews on real brands. Claude agreed only if they were clearly labelled ("Simulated reviewer", no "verified purchase" badge, note in the UI and README) and calibrated on real ratings — we kept these rules.
+- **Broken image links:** the first link-cleaning rule turned Amazon image URLs into `.../images/images/...` → spotted in the generated SQL, regex fixed.
+- **Keyword rule too naive for real text:** exact-phrase counting found nothing on varied reviews and split "scent" / "noticeable" → rewritten with 1–3-word phrases, negations ("not sticky") and a preference for multi-word phrases.
+- **Pagination bug in the starter, found by us on a Mac:** "Next" stayed on page 1 → single `useEffect`, verified 1 → 2 → 3.
+- **CI failed on GitHub, found by us in the Actions log:** `EADDRINUSE :4000` (scraper reused `PORT=4000`) → `PORT=5000`; CD needed Docker Hub secrets → only on version tags.
+- **Starter bugs:** empty XAMPP password ignored (`||` → `??`); UTC vs local time shift.
 
 ## 4. Reflection
 
-The LLM made us much faster on boilerplate (routes, validation, components). Human judgment was still needed to check the numbers, test failure cases, look at the real UI and catch bugs that only appear on a specific setup (XAMPP, time zone).
+The LLM was fast for boilerplate, UI and data tooling. Human work was still essential: the product research itself, testing on our machines, reading logs, and deciding how to present simulated data honestly.

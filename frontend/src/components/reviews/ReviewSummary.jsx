@@ -25,7 +25,7 @@ export default function ReviewSummary({ aggregate, loading, fetching, fetchResul
             </div>
           </div>
         ) : (
-          <p className="text-sm text-gray-600 mt-1">No reviews stored yet. Click “Fetch Reviews” to collect them from Amazon, BestBuy and Walmart.</p>
+          <p className="text-sm text-gray-600 mt-1">No reviews stored yet. Click “Fetch Reviews” to collect them from Olive Young Global, YesStyle and Amazon.</p>
         )}
         {lastFetched && (
           <p className="text-xs text-gray-400 mt-1">

@@ -79,7 +79,7 @@ export const validateProductId = [
 ];
 
 /**
- * Team 5 — review list query rules: ?source=amazon&page=1&per_page=10&sort=newest
+ * Team 5 — review list query rules: ?source=oliveyoung&page=1&per_page=10&sort=newest
  */
 export const validateReviewQuery = [
   param('id')
@@ -90,7 +90,7 @@ export const validateReviewQuery = [
     .optional({ checkFalsy: true })
     .trim()
     .customSanitizer((v) => v.toLowerCase())
-    .isIn(['amazon', 'bestbuy', 'walmart', 'all']).withMessage('Source must be amazon, bestbuy, walmart or all'),
+    .isIn(['oliveyoung', 'olive young', 'olive young global', 'yesstyle', 'amazon', 'all']).withMessage('Source must be oliveyoung, yesstyle, amazon or all'),
 
   query('page')
     .optional()
@@ -105,6 +105,16 @@ export const validateReviewQuery = [
   query('sort')
     .optional()
     .isIn(['newest', 'oldest', 'rating_desc', 'rating_asc']).withMessage('Sort must be newest, oldest, rating_desc or rating_asc'),
+
+  query('rating')
+    .optional({ checkFalsy: true })
+    .isInt({ min: 1, max: 5 }).withMessage('Rating must be an integer 1-5')
+    .toInt(),
+
+  query('q')
+    .optional({ checkFalsy: true })
+    .trim()
+    .isLength({ max: 100 }).withMessage('Search must be at most 100 characters'),
 
   validate,
 ];
@@ -127,6 +137,12 @@ export const validatePagination = [
     .optional({ nullable: true, checkFalsy: true })  // Allow null, undefined, and empty string
     .isInt({ min: 1 }).withMessage('Category ID must be a positive integer')
     .toInt(),
+
+  // Team 5: product name search
+  query('q')
+    .optional({ checkFalsy: true })
+    .trim()
+    .isLength({ max: 100 }).withMessage('Search must be at most 100 characters'),
   
   validate,
 ];

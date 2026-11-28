@@ -1,5 +1,5 @@
 /**
- * Scraper client — talks to the mock scraper-service (Amazon, BestBuy, Walmart)
+ * Scraper client — talks to the scraper-service (Olive Young Global, YesStyle, Amazon)
  *
  * Team 5 notes:
  * - The backend is the only part of the app that calls the scraper. The React
@@ -59,6 +59,8 @@ export async function scrapeProductReviews(productId) {
 
   return {
     reviews: payload.data,
+    listings: Array.isArray(payload.listings) ? payload.listings : [], // Team 5 (Glowlist)
+    collectedOn: payload.collected_on || null,
     fetchedAt: payload.fetched_at || new Date().toISOString(),
   };
 }

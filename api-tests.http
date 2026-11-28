@@ -188,7 +188,7 @@ GET {{scraperUrl}}/api/scrape/products
 GET {{scraperUrl}}/api/scrape/reviews/1
 
 ### Get reviews for a product (specific source)
-GET {{scraperUrl}}/api/scrape/reviews/1?source=amazon
+GET {{scraperUrl}}/api/scrape/reviews/1?source=oliveyoung
 
 ### Get reviews with simulated network delay (1000ms)
 GET {{scraperUrl}}/api/scrape/reviews/1?delay=1000
@@ -220,19 +220,20 @@ POST {{backendUrl}}/api/products/1/fetch
 # Expected: 429 { error: { message: "Reviews were just fetched...", details: { retry_after } } }
 POST {{backendUrl}}/api/products/1/fetch
 
-### Product without scraper data
-# Expected: 404 "No reviews available from the sources for this product"
-POST {{backendUrl}}/api/products/5/fetch
+### Product unknown to the catalogue
+# Expected: 404 "Product not found"
+# (a product added with the "Add product" form returns 404 "No reviews available from the sources for this product")
+POST {{backendUrl}}/api/products/99/fetch
 
 ### Stored reviews (no scraper call)
 # Expected: 200 { data: [8-field reviews], meta: { count, total, page, per_page, total_pages } }
 GET {{backendUrl}}/api/products/1/reviews
 
 ### Filter by source + sort + pagination
-GET {{backendUrl}}/api/products/1/reviews?source=amazon&sort=rating_desc&page=1&per_page=3
+GET {{backendUrl}}/api/products/1/reviews?source=oliveyoung&sort=rating_desc&page=1&per_page=3
 
 ### Invalid source -> 400
-GET {{backendUrl}}/api/products/1/reviews?source=ebay
+GET {{backendUrl}}/api/products/1/reviews?source=walmart
 
 ### Aggregated statistics
 # Expected: 200 { data: { overall_avg, count, per_source, histogram, timeline, last_fetched_at } }
@@ -240,3 +241,12 @@ GET {{backendUrl}}/api/products/1/aggregate
 
 ### Unknown product -> 404
 GET {{backendUrl}}/api/products/99999/aggregate
+
+### Team 5 upgrade: only 4-star reviews mentioning scent
+GET {{backendUrl}}/api/products/2/reviews?rating=4&q=scent
+
+### Team 5 upgrade: summary of all products with reviews (catalogue badges, compare page)
+GET {{backendUrl}}/api/reviews/summary
+
+### Team 5 upgrade: product name search
+GET {{backendUrl}}/api/products?q=sunscreen

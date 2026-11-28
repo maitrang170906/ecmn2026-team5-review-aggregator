@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import PropTypes from 'prop-types'
 import ReviewSection from './reviews/ReviewSection'
+import ProductImage from './ProductImage'
 
 // ---------------------------------------------------------------------------
 // ProductDetail.jsx — Single product detail view (student notes)
@@ -104,7 +105,7 @@ export default function ProductDetail({ backend, backendAvailable, onUpdate, onD
   // - md: (tablet+): side-by-side with md:flex, image gets fixed width md:w-96
   // ACCESSIBILITY: Added proper headings, alt text, ARIA labels, and semantic HTML
   return (
-    <article className="max-w-4xl mx-auto bg-white shadow-lg rounded-lg overflow-hidden" role="main" aria-labelledby="product-title">
+    <article className="max-w-5xl mx-auto bg-white shadow-sm border rounded-xl overflow-hidden" role="main" aria-labelledby="product-title">
       {/* Responsive flex container: stacked on mobile, side-by-side on tablet+ */}
       <div className="md:flex">
         {/* Product image with fallback placeholder */}
@@ -112,11 +113,8 @@ export default function ProductDetail({ backend, backendAvailable, onUpdate, onD
             md:h-full makes image fill container height on larger screens.
             ACCESSIBILITY: Proper alt text describes the image content */}
         <div className="md:flex-shrink-0">
-          <img 
-            src={product.image_url || 'https://placehold.co/600x400?text=No+Image'} 
-            alt={product.image_url ? `${product.name} product image` : 'No image available'} 
-            className="w-full h-64 md:h-full md:w-96 object-cover" 
-          />
+          {/* Team 5: illustration when the product has no photo */}
+          <ProductImage name={product.name} categoryName={product.category_name} imageUrl={product.image_url} className="w-full h-64 md:h-full md:w-96 md:min-h-64" />
         </div>
         
         {/* Product details section */}
